@@ -21,6 +21,7 @@ struct MovieView: View {
     @State private var status = "正在找片源…"
     @State private var exhausted = false
     @State private var started = false
+    @State private var began = false
     @State private var failCount = 0
     @State private var showAllEps = false
     @State private var engine: AVPlayer?
@@ -69,7 +70,7 @@ struct MovieView: View {
                 Color.clear
                     .frame(width: 24)
                     .contentShape(Rectangle())
-                    .gesture(edgeBackGesture)
+            
                 Spacer()
             }
             .ignoresSafeArea()
@@ -88,6 +89,17 @@ struct MovieView: View {
                 .allowsHitTesting(false)
             }
         }
+        .onDisappear {
+            // 被横屏播放器盖住时也会触发 onDisappear，等 0.5 秒再看看到底有没有模态
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                if !PlayerPresenter.isPresenting {
+                    engine?.pause()
+                    engine?.replaceCurrentItem(with: nil)
+                    engine = nil
+                    engineKey = ""
+                }
+            }
+        }
         .task {
             if poster.isEmpty { poster = pic }
             if score.isEmpty { score = rate }
@@ -103,16 +115,23 @@ struct MovieView: View {
     private var edgeBackGesture: some Gesture {
         DragGesture(minimumDistance: 15)
             .onEnded { v in
-                let startX = v.startLocation.x
                 let dx = v.translation.width
                 let dy = abs(v.translation.height)
-                if startX < 32, dx > 80, dx > dy * 1.5 {
-                    engine?.pause()
-                    engine = nil
-                    Orientation.portrait()
-                    pm.wrappedValue.dismiss()
-                }
+                guard v.startLocation.x < 32, dx > 80, dx > dy * 1.5 else { return }
+                closeAll()
             }
+    }
+
+    /// 关播放器 + 关横屏 + 关页面，一步不落
+    private func closeAll() {
+        engine?.pause()
+        if PlayerPresenter.isPresenting { PlayerPresenter.dismiss() }
+        engine?.replaceCurrentItem(with: nil)
+        engine = nil
+        engineKey = ""
+        Orientation.unlock()
+        Orientation.portrait()
+        pm.wrappedValue.dismiss()
     }
 
     // MARK: - 播放器区
@@ -134,12 +153,7 @@ struct MovieView: View {
                          onFail: { skipToNext() },
                          onSource: { skipToNext() },
                          onEpisodes: { showAllEps = true },
-                         onClose: {
-                             engine?.pause()
-                             engine = nil
-                             Orientation.portrait()
-                             pm.wrappedValue.dismiss()
-                         },
+                         onClose: { closeAll() },
                          externalPlayer: engine,
                          compact: true,
                          onFullscreen: { openLandscape() })
@@ -400,7 +414,7 @@ struct MovieView: View {
                             },
                             onFail: { skipToNext() },
                             onSource: { skipToNext() },
-                            onEpisodes: { showAllEps = true },
+                            onEpisodes: nil,
                             onClose: { PlayerPresenter.dismiss() },
                             externalPlayer: engine)
             .environmentObject(store)
@@ -472,7 +486,10 @@ struct MovieView: View {
                     lines = snap.1
                     if poster.isEmpty, let p = accHits.first(where: { !$0.pic.isEmpty })?.pic { poster = p }
                     if desc.isEmpty, let d = accHits.first(where: { !$0.content.isEmpty })?.content { desc = d }
-                    if real == nil && !lines.isEmpty && status != "已开播" { playCurrent() }
+                    if !began, !lines.isEmpty {
+                        began = true
+                        playCurrent()
+                    }
                 }
             }
         }
@@ -501,6 +518,7 @@ struct MovieView: View {
     }
 
     private func skipToNext() {
+        if PlayerPresenter.isPresenting { PlayerPresenter.dismiss() }
         guard !lines.isEmpty else { return }
         failCount += 1
         if failCount > lines.count + 2 {
