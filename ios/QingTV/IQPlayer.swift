@@ -184,7 +184,7 @@ struct IQPlayer: View {
                 .allowsHitTesting(false)
             }
         }
-        .statusBarHidden(showCtrl ? false : true)
+        .statusBarHidden(compact ? false : !showCtrl)
         .onAppear {
             Orientation.unlock()          // 允许四方向，转设备就能全屏
             start()
