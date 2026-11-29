@@ -32,6 +32,8 @@ struct RootView: View {
         TabView {
             DiscoverView()
                 .tabItem { Label("发现", systemImage: "sparkles.tv") }
+            VarietyView()
+                .tabItem { Label("综艺", systemImage: "tv.music.note") }
             LiveView()
                 .tabItem { Label("直播", systemImage: "dot.radiowaves.left.and.right") }
             SettingsView()
