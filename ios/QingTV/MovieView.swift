@@ -125,13 +125,21 @@ struct MovieView: View {
     /// 关播放器 + 关横屏 + 关页面，一步不落
     private func closeAll() {
         engine?.pause()
-        if PlayerPresenter.isPresenting { PlayerPresenter.dismiss() }
         engine?.replaceCurrentItem(with: nil)
         engine = nil
         engineKey = ""
         Orientation.unlock()
         Orientation.portrait()
-        pm.wrappedValue.dismiss()
+
+        if PlayerPresenter.isPresenting {
+            PlayerPresenter.dismiss()
+            // 等横屏模态真的收掉再关详情页，两个模态别打架
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                pm.wrappedValue.dismiss()
+            }
+        } else {
+            pm.wrappedValue.dismiss()
+        }
     }
 
     // MARK: - 播放器区
