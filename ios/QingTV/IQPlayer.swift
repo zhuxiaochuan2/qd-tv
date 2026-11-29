@@ -4,6 +4,8 @@ import AVKit
 import UIKit
 import MediaPlayer
 
+enum DragMode { case seek, brightness, volume, none }
+
 /// 投屏按钮（系统 AirPlay 路由选择器）
 struct AirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
@@ -105,6 +107,8 @@ struct IQPlayer: View {
     @State private var dragIsBrightness = true
     @State private var hudTask: Task<Void, Never>?
     @State private var screenLandscape = Orientation.isLandscapeNow
+    @State private var dragMode: DragMode?
+    @State private var seekPreview: Double = 0
     @State private var endObs: Any?
 
     private var shownPos: Double { dragging ? dragValue : position }
@@ -118,39 +122,76 @@ struct IQPlayer: View {
                 PlayerLayerView(player: p).ignoresSafeArea()
             }
 
-            // 手势层：左半屏上下滑=亮度，右半屏上下滑=音量；单击显隐控件，双击切全屏
+            // 手势层：
+            //   上下滑 → 左半边调亮度 / 右半边调音量（只有横屏才生效）
+            //   左右滑 → 快进 / 快退（竖屏横屏都能用）
             GeometryReader { geo in
-                // 只有「整块屏幕」横过来才允许调亮度/音量。
-                // 不能拿播放器自己的宽高判断：小播放器本来就是 16:9，竖屏下也是宽 > 高。
                 let allowAdjust = screenLandscape
                 Color.clear
                     .contentShape(Rectangle())
                     .gesture(
-                        DragGesture(minimumDistance: 12)
+                        DragGesture(minimumDistance: 10)
                             .onChanged { v in
-                                if dragStartY == nil {
-                                    dragStartY = v.startLocation.y
-                                    dragIsBrightness = v.startLocation.x < geo.size.width / 2
-                                    dragStartValue = dragIsBrightness
-                                        ? CGFloat(UIScreen.main.brightness)
-                                        : CGFloat(VolumeControl.shared.current)
+                                if dragMode == nil {
+                                    if abs(v.translation.width) > abs(v.translation.height) + 4 {
+                                        dragMode = .seek
+                                        seekPreview = position
+                                    } else if allowAdjust {
+                                        let left = v.startLocation.x < geo.size.width / 2
+                                        dragMode = left ? .brightness : .volume
+                                        dragStartY = v.startLocation.y
+                                        dragStartValue = left
+                                            ? CGFloat(UIScreen.main.brightness)
+                                            : CGFloat(VolumeControl.shared.current)
+                                    } else {
+                                        dragMode = .none
+                                    }
                                 }
-                                let span = max(120, geo.size.height * 0.7)
-                                let dy = ((dragStartY ?? v.startLocation.y) - v.location.y) / span
-                                let nv = min(1, max(0, dragStartValue + dy))
-                                if dragIsBrightness {
+
+                                switch dragMode {
+                                case .seek?:
+                                    let span = max(120, geo.size.width)
+                                    let full = min(900, max(120, duration * 0.5))
+                                    let seconds = Double(v.translation.width / span) * full
+                                    let target = min(max(0, position + seconds), max(0, max(duration - 1, 0)))
+                                    seekPreview = target
+                                    hudIcon = seconds >= 0 ? "goforward" : "gobackward"
+                                    hudText = "\(seconds >= 0 ? "快进" : "快退") \(Int(abs(seconds)))s · \(timeText(target))"
+
+                                case .brightness?:
+                                    let span = max(120, geo.size.height * 0.7)
+                                    let dy = ((dragStartY ?? v.startLocation.y) - v.location.y) / span
+                                    let nv = min(1, max(0, dragStartValue + dy))
                                     UIScreen.main.brightness = nv
                                     hudIcon = "sun.max.fill"
                                     hudText = "亮度 \(Int(nv * 100))%"
-                                } else {
+
+                                case .volume?:
+                                    let span = max(120, geo.size.height * 0.7)
+                                    let dy = ((dragStartY ?? v.startLocation.y) - v.location.y) / span
+                                    let nv = min(1, max(0, dragStartValue + dy))
                                     VolumeControl.shared.set(Float(nv))
                                     hudIcon = "speaker.wave.2.fill"
                                     hudText = "音量 \(Int(nv * 100))%"
+
+                                default:
+                                    break
                                 }
                                 scheduleHudHide()
                             }
-                            .onEnded { _ in dragStartY = nil },
-                        including: allowAdjust ? .all : .subviews
+                            .onEnded { _ in
+                                if case .seek? = dragMode {
+                                    let t = seekPreview
+                                    player?.seek(to: CMTime(seconds: t, preferredTimescale: 600),
+                                                 toleranceBefore: .zero,
+                                                 toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600))
+                                    position = t
+                                }
+                                dragMode = nil
+                                dragStartY = nil
+                            },
+                        // 竖屏不挂 drag：挂了会把页面的上下滚动吞掉
+                        including: screenLandscape ? .all : .subviews
                     )
                     .onTapGesture(count: 2) {
                         if compact, let f = onFullscreen { f() } else { toggleFullscreen() }
