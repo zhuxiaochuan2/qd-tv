@@ -44,7 +44,8 @@ struct HistoryView: View {
                         .listRowBackground(Color.clear)
                     }
                     .onDelete { idx in
-                        for i in idx { store.removeHistory(title: store.history[i].title) }
+                        let titles = idx.map { store.history[$0].title }
+                        for t in titles { store.removeHistory(title: t) }
                     }
                 }
                 .listStyle(.plain)
@@ -109,8 +110,8 @@ struct DownloadsView: View {
                         .listRowBackground(Color.clear)
                     }
                     .onDelete { idx in
-                        for i in idx {
-                            let d = store.downloads[i]
+                        let list = idx.map { store.downloads[$0] }
+                        for d in list {
                             Downloader.shared.delete(d.fileName)
                             store.removeDownload(d.id)
                         }
