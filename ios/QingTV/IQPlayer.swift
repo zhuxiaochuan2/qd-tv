@@ -81,6 +81,7 @@ struct IQPlayer: View {
     var onEngine: ((AVPlayer) -> Void)? = nil   // 把内部创建的 player 交给外层保管
     var compact: Bool = false          // 嵌在详情页顶部的小播放器
     var onFullscreen: (() -> Void)? = nil   // 点全屏时交给外层做"真全屏"
+    var onEnd: (() -> Void)? = nil          // 这一集播完了
 
     @Environment(\.presentationMode) private var pm
 
@@ -103,6 +104,8 @@ struct IQPlayer: View {
     @State private var dragStartValue: CGFloat = 0
     @State private var dragIsBrightness = true
     @State private var hudTask: Task<Void, Never>?
+    @State private var screenLandscape = Orientation.isLandscapeNow
+    @State private var endObs: Any?
 
     private var shownPos: Double { dragging ? dragValue : position }
     private var progress: Double { duration > 1 ? min(1, max(0, shownPos / duration)) : 0 }
@@ -117,9 +120,9 @@ struct IQPlayer: View {
 
             // 手势层：左半屏上下滑=亮度，右半屏上下滑=音量；单击显隐控件，双击切全屏
             GeometryReader { geo in
-                // 只有横屏（宽 > 高）才允许上下滑调亮度/音量；
-                // 竖屏时把 drag 关掉，手机会把这手势让给页面滚动
-                let allowAdjust = geo.size.width > geo.size.height
+                // 只有「整块屏幕」横过来才允许调亮度/音量。
+                // 不能拿播放器自己的宽高判断：小播放器本来就是 16:9，竖屏下也是宽 > 高。
+                let allowAdjust = screenLandscape
                 Color.clear
                     .contentShape(Rectangle())
                     .gesture(
@@ -191,8 +194,13 @@ struct IQPlayer: View {
             }
         }
         .statusBarHidden(compact ? false : !showCtrl)
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            screenLandscape = Orientation.isLandscapeNow
+        }
         .onAppear {
-            Orientation.unlock()          // 允许四方向，转设备就能全屏
+            UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+            screenLandscape = Orientation.isLandscapeNow
+            if !compact { Orientation.unlock() }   // 小播放器别去动方向
             start()
         }
         .onDisappear {
@@ -494,6 +502,12 @@ struct IQPlayer: View {
             if let cb = onProgress, pos.isFinite, pos > 0 { cb(pos, d.isFinite ? d : 0) }
         }
 
+        endObs = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime, object: it, queue: .main
+        ) { _ in
+            onEnd?()
+        }
+
         player = p
         showCtrl = true
         scheduleHide()
@@ -505,6 +519,8 @@ struct IQPlayer: View {
         timeObs = nil
         statusObs?.invalidate()
         statusObs = nil
+        if let e = endObs { NotificationCenter.default.removeObserver(e) }
+        endObs = nil
         if owningPlayer {
             player?.pause()
             player = nil
