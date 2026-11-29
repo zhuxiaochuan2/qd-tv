@@ -53,9 +53,14 @@ enum PlayerPresenter {
         }
     }
 
-    /// 关掉并回到竖屏
+    /// 关掉并回到竖屏（只关自己的横屏宿主，别把别人的弹窗关了）
     static func dismiss() {
         guard let top = topMost() else { return }
+        guard top is LandscapeHost else {
+            Orientation.unlock()
+            Orientation.portrait()
+            return
+        }
         top.dismiss(animated: true) {
             Orientation.unlock()
             Orientation.portrait()
