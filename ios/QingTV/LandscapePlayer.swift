@@ -38,6 +38,11 @@ enum PlayerPresenter {
         return top
     }
 
+    /// 现在是不是有横屏播放器盖在上面
+    static var isPresenting: Bool {
+        topMost() is LandscapeHost
+    }
+
     /// 直接横屏打开播放器
     static func present<V: View>(_ view: V) {
         Orientation.mask = .landscapeRight
