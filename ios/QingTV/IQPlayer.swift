@@ -117,6 +117,9 @@ struct IQPlayer: View {
 
             // 手势层：左半屏上下滑=亮度，右半屏上下滑=音量；单击显隐控件，双击切全屏
             GeometryReader { geo in
+                // 只有横屏（宽 > 高）才允许上下滑调亮度/音量；
+                // 竖屏时把 drag 关掉，手机会把这手势让给页面滚动
+                let allowAdjust = geo.size.width > geo.size.height
                 Color.clear
                     .contentShape(Rectangle())
                     .gesture(
@@ -143,9 +146,12 @@ struct IQPlayer: View {
                                 }
                                 scheduleHudHide()
                             }
-                            .onEnded { _ in dragStartY = nil }
+                            .onEnded { _ in dragStartY = nil },
+                        including: allowAdjust ? .all : .subviews
                     )
-                    .onTapGesture(count: 2) { toggleFullscreen() }
+                    .onTapGesture(count: 2) {
+                        if compact, let f = onFullscreen { f() } else { toggleFullscreen() }
+                    }
                     .onTapGesture { toggleControls() }
             }
             .ignoresSafeArea()
