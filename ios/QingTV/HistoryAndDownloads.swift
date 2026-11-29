@@ -49,6 +49,7 @@ struct HistoryView: View {
                     }
                 }
                 .listStyle(.plain)
+                .onAppear { UITableView.appearance().backgroundColor = .clear }
             }
         }
         .navigationTitle("观看记录")
@@ -118,13 +119,19 @@ struct DownloadsView: View {
                     }
                 }
                 .listStyle(.plain)
+                .onAppear { UITableView.appearance().backgroundColor = .clear }
             }
         }
         .navigationTitle("我的下载")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $showPlay) {
             if let u = playURL {
-                IQPlayer(url: u, headers: [:], title: "")
+                IQPlayer(url: u, headers: [:], title: "",
+                         onClose: {
+                             Orientation.unlock()
+                             Orientation.portrait()
+                             showPlay = false
+                         })
                     .environmentObject(store)
                     .ignoresSafeArea()
             }
