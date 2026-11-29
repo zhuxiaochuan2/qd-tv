@@ -218,6 +218,12 @@ final class Store: ObservableObject {
     func recordProgress(title: String, pic: String, site: String, line: String,
                         epName: String, epURL: String, position: Double, duration: Double) {
         guard !title.isEmpty, !epURL.isEmpty else { return }
+        // 节流：同一集位置只差不到 3 秒就不落盘，别每 0.5 秒写一次 UserDefaults
+        if let old = history.first(where: { $0.title == title }),
+           old.epURL == epURL,
+           abs(old.position - position) < 3 {
+            return
+        }
         var item = HistoryItem(title: title, pic: pic, site: site, line: line,
                                epName: epName, epURL: epURL,
                                position: position, duration: duration,
