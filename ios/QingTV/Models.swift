@@ -237,6 +237,7 @@ final class Store: ObservableObject {
             history.remove(at: idx)
         }
         history.insert(item, at: 0)
+        if history.count > 200 { history.removeLast(history.count - 200) }
         if history.count > 40 { history = Array(history.prefix(40)) }
         saveHistory()
     }
