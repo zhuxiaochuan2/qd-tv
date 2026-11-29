@@ -117,7 +117,8 @@ struct MovieView: View {
             .onEnded { v in
                 let dx = v.translation.width
                 let dy = abs(v.translation.height)
-                guard v.startLocation.x < 32, dx > 80, dx > dy * 1.5 else { return }
+                // 轻一点：左边缘 44pt 内起手、横向 40pt、横向只要比纵向大就行
+                guard v.startLocation.x < 44, dx > 40, dx > dy else { return }
                 closeAll()
             }
     }
@@ -164,7 +165,8 @@ struct MovieView: View {
                          onClose: { closeAll() },
                          externalPlayer: engine,
                          compact: true,
-                         onFullscreen: { openLandscape() })
+                         onFullscreen: { openLandscape() },
+                         onEnd: { nextEp() })
                     .id("\(li)-\(ei)-\(r)")
             } else {
                 // 还没开播：海报 + 播放键
@@ -424,7 +426,8 @@ struct MovieView: View {
                             onSource: { skipToNext() },
                             onEpisodes: nil,
                             onClose: { PlayerPresenter.dismiss() },
-                            externalPlayer: engine)
+                            externalPlayer: engine,
+                            onEnd: { nextEp() })
             .environmentObject(store)
         PlayerPresenter.present(view)
     }
@@ -525,6 +528,19 @@ struct MovieView: View {
         }
     }
 
+    /// 这一集播完：有下一集就接着播
+    private func nextEp() {
+        guard let l = curLine else { return }
+        if ei + 1 < l.eps.count {
+            ei += 1
+            real = nil
+            playCurrent()
+            flash("自动播放 \(l.eps[ei].name)")
+        } else {
+            flash("已经是最后一集了")
+        }
+    }
+
     private func skipToNext() {
         if PlayerPresenter.isPresenting { PlayerPresenter.dismiss() }
         guard !lines.isEmpty else { return }
@@ -533,6 +549,10 @@ struct MovieView: View {
             status = "所有线路都播不了"
             exhausted = true
             real = nil
+            engine?.pause()
+            engine?.replaceCurrentItem(with: nil)
+            engine = nil
+            engineKey = ""
             return
         }
         if li + 1 < lines.count {
@@ -544,6 +564,10 @@ struct MovieView: View {
             status = "所有线路都播不了"
             exhausted = true
             real = nil
+            engine?.pause()
+            engine?.replaceCurrentItem(with: nil)
+            engine = nil
+            engineKey = ""
         }
     }
 
