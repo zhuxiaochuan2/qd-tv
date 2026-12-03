@@ -3,17 +3,48 @@ import Foundation
 // MARK: - 豆瓣（发现片名/海报/评分）
 
 enum Douban {
+    /// 榜单：旧的 j/search_subjects 已经被豆瓣关掉了（全返回空），
+    /// 现在走 m.douban.com 的 rexxar 接口，必须带 Referer。
     static func list(type: String, tag: String, start: Int) async -> [DoubanItem] {
+        let kind = (type == "movie") ? "movie" : "tv"
         let t = tag.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tag
-        let u = "https://movie.douban.com/j/search_subjects?type=\(type)&tag=\(t)&sort=recommend&page_limit=20&page_start=\(start)"
-        guard let j = try? await Net.json(u, referer: "https://movie.douban.com/") else { return [] }
-        let arr = (j["subjects"] as? [[String: Any]]) ?? []
-        return arr.map {
-            DoubanItem(id: "\($0["id"] ?? "")",
-                       name: $0["title"] as? String ?? "",
-                       pic: $0["cover"] as? String ?? "",
-                       rate: $0["rate"] as? String ?? "")
+        let u = "https://m.douban.com/rexxar/api/v2/\(kind)/recommend?start=\(start)&count=20&for_mobile=1&tags=\(t)"
+
+        if let j = try? await Net.json(u, referer: "https://m.douban.com/"),
+           let arr = j["items"] as? [[String: Any]] {
+            let list: [DoubanItem] = arr.compactMap { it in
+                let ty = (it["type"] as? String) ?? ""
+                guard ty == "movie" || ty == "tv" else { return nil }
+                let id = "\(it["id"] ?? "")"
+                let name = (it["title"] as? String) ?? ""
+                guard !name.isEmpty, !id.isEmpty else { return nil }
+                var pic = ""
+                if let p = it["pic"] as? [String: Any] {
+                    pic = (p["large"] as? String) ?? (p["normal"] as? String) ?? ""
+                }
+                if pic.isEmpty { pic = (it["cover_url"] as? String) ?? "" }
+                var rate = ""
+                if let r = it["rating"] as? [String: Any],
+                   let v = r["value"] as? Double, v > 0 {
+                    rate = String(format: "%.1f", v)
+                }
+                return DoubanItem(id: id, name: name, pic: pic, rate: rate)
+            }
+            if !list.isEmpty { return list }
         }
+
+        // 兜底：老接口（有些时候还能出数据）
+        let old = "https://movie.douban.com/j/search_subjects?type=\(type)&tag=\(t)&sort=recommend&page_limit=20&page_start=\(start)"
+        if let j = try? await Net.json(old, referer: "https://movie.douban.com/"),
+           let arr = j["subjects"] as? [[String: Any]] {
+            return arr.map {
+                DoubanItem(id: "\($0["id"] ?? "")",
+                           name: $0["title"] as? String ?? "",
+                           pic: $0["cover"] as? String ?? "",
+                           rate: $0["rate"] as? String ?? "")
+            }
+        }
+        return []
     }
 
     static func search(_ q: String) async -> [DoubanItem] {
@@ -68,8 +99,9 @@ extension Douban {
             let genres = (obj["genres"] as? [String]) ?? []
             info.genres = genres.joined(separator: " / ")
             info.year = (obj["year"] as? String) ?? ""
-            if let rating = obj["rating"] as? [String: Any], let v = rating["value"] as? Double, v > 0 {
-                info.rate = String(format: "%.1f", v)
+            if let rating = obj["rating"] as? [String: Any],
+               let num = rating["value"] as? NSNumber, num.doubleValue > 0 {
+                info.rate = String(format: "%.1f", num.doubleValue)
             }
             return info
         } catch { return nil }
