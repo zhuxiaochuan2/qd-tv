@@ -13,14 +13,16 @@ struct DiscoverView: View {
     @State private var playTarget: PlayTarget?
     @State private var resumeTarget: PlayVideo?
 
+    // 标签全部是实测 rexxar 接口有数据的组合（热门/豆瓣高分 在 tv 下已返回空）
     private let tabs: [(String, String, String)] = [
-        ("movie", "热门", "热门电影"),
-        ("tv", "热门", "热门剧集"),
-        ("tv", "综艺", "综艺"),
         ("movie", "豆瓣高分", "高分电影"),
-        ("tv", "豆瓣高分", "高分剧集"),
+        ("tv", "综艺", "综艺"),
         ("movie", "动画", "动画片"),
-        ("tv", "日本动画", "动画番剧"),
+        ("tv", "动画", "动画番剧"),
+        ("movie", "日本动画", "日本动画"),
+        ("tv", "日本动画", "日番"),
+        ("movie", "国产动画", "国产动画"),
+        ("tv", "国产动画", "国创"),
     ]
 
     private let hPad: CGFloat = 12
